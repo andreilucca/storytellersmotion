@@ -805,10 +805,10 @@
         <input class="txt-in" id="txtTitle" type="text" maxlength="70" placeholder="Title: Artist &middot; Track" autocomplete="off">
         <input class="txt-in" id="txtSub" type="text" maxlength="70" placeholder="Second line: label, catalogue, date" autocomplete="off">
         <input class="txt-in" id="txtTag" type="text" maxlength="16" placeholder="Tag: A2, OUT NOW, PREMIERE" autocomplete="off">
-        <div class="fx-lbl" style="margin-top:10px" title="How high the text sits above the bottom edge of the frame. The artwork stays centred. Auto uses the height of the selected format.">Position: up / down
+        <div class="fx-lbl" style="margin-top:10px" title="Where the text sits between the bottom and the top of the frame. The artwork stays centred. Auto uses the height of the selected format.">Position: up / down
           <span><b id="txtPosVal" style="text-transform:none">Auto</b> <button class="fx-rst" id="txtPosRst" style="display:none; margin-left:8px" title="Back to the height of the selected format">&#8634; auto</button></span>
         </div>
-        <div class="fx-row"><input type="range" id="txtPos" min="2" max="50" step="1" value="5"></div>
+        <div class="fx-row"><input type="range" id="txtPos" min="0" max="100" step="1" value="5"></div>
         <div class="fx-lbl" style="margin-top:8px; padding-top:0; border-top:none" title="Where the text sits between the left and the right margin. Auto keeps Style A at the left and Clean, B and C in the centre.">Position: left / right
           <span><b id="txtPosXVal" style="text-transform:none">Auto</b> <button class="fx-rst" id="txtPosXRst" style="display:none; margin-left:8px" title="Back to the style's own side">&#8634; auto</button></span>
         </div>
@@ -927,7 +927,7 @@
 </main>
 
 <footer>
-  <div class="footer-note">Storytellers Motion · v7.0-b60 · 2026-12-06</div>
+  <div class="footer-note">Storytellers Motion · v7.0-b61 · 2026-12-06</div>
 </footer>
 
 <div class="toast" id="toast"></div>
@@ -1160,17 +1160,28 @@ function txtIntro(tSec, startSec){
   return p*p*p*(p*(6*p - 15) + 10);                    // very soft start and stop
 }
 function textShift(){ return 0; }   // the artwork stays centred on the frame, with or without text (it used to move up to make room)
-// Where the text sits. "bottom" is the height of the text block's lower edge above the bottom of
-// the frame, as a fraction of the frame height. Each format has its own starting height, and the
-// Text position slider replaces it with the user's own (TXT.pos). On Story the published guides
-// reserve the lowest 250 to 420 px of 1920 (13 to 22%) for the Instagram interface.
+// Where the text sits, up and down. Auto puts the lower edge of the text block at the format's own
+// height above the bottom of the frame. A chosen place (TXT.pos) runs from the bottom margin (0) to
+// the top margin (1), and the block never leaves the frame, whatever its height. On Story the
+// published guides reserve about the top 250 px of 1920 (13%) for the Instagram header and the
+// lowest 250 to 420 px (13 to 22%) for the reply bar.
 function textDefaultBottom(W, H){
   const r = W / H;
   return r < 0.6 ? 0.12 : r > 1.3 ? 0.06 : 0.05;         // Story and Reels, Wide, Square and Portrait
 }
 function textSafe(W, H){
   const r = W / H;
-  return { side: r < 0.6 ? 0.075 : r > 1.3 ? 0.05 : 0.06, bottom: TXT.pos === null ? textDefaultBottom(W, H) : TXT.pos };
+  return { side: r < 0.6 ? 0.075 : r > 1.3 ? 0.05 : 0.06 };
+}
+const TXT_EDGE = { bottom: 0.02, top: 0.03 };            // margins kept at the bottom and the top, as fractions of the height
+const TXT_LAST = { room: 0.85, bottom: 0.05, top: 0.85 };   // from the last drawing, for the slider and the hint: free travel, and where the block ended up
+// Lower edge (y) of a text block of height blockH.
+function textBase(W, H, blockH){
+  const mB = TXT_EDGE.bottom * H, mT = TXT_EDGE.top * H, room = Math.max(0, H - mB - mT - blockH);
+  let y = TXT.pos === null ? H * (1 - textDefaultBottom(W, H)) : H - mB - TXT.pos * room;
+  y = Math.max(mT + blockH, Math.min(H - mB, y));
+  TXT_LAST.room = room / H; TXT_LAST.bottom = 1 - y / H; TXT_LAST.top = (y - blockH) / H;
+  return y;
 }
 // Left edge of a text block of width bw. Auto keeps the style's own side (Style A at the left, the
 // others centred); a chosen place runs from the left margin (0) to the right margin (1), never outside.
@@ -1199,7 +1210,7 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
   if (!textOn()) return;
   const k = Math.min(W, H) / 1080 * TXT.size, sf = textSafe(W, H);        // Size multiplies everything: letters, card, spacing
   const title = TXT.title.trim().toUpperCase(), sub = TXT.sub.trim(), tag = TXT.tag.trim().toUpperCase();
-  const maxW = W * (1 - 2 * sf.side), baseY = H * (1 - sf.bottom);
+  const maxW = W * (1 - 2 * sf.side);
   c.save();
   if (intro !== undefined && intro < 1) {                 // entrance: fade in and rise into place
     c.globalAlpha = Math.max(0, intro);
@@ -1221,13 +1232,15 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
     c.textAlign = "center";
     if (light) { c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 14 * k; c.shadowOffsetY = 1.5 * k; }
     const line1 = (tag ? tag + "  " : "") + title, has1 = !!line1.trim();
-    let y = baseY, p2 = 0, w2 = 0, p1 = 0, w1 = 0;
+    let p2 = 0, w2 = 0, p1 = 0, w1 = 0;
     if (sub) { p2 = txtFit(c, sub, maxW, 21 * k, "500", TXT_BODY, 11 * k); w2 = c.measureText(sub).width; }
     if (has1) {
       if ("letterSpacing" in c) c.letterSpacing = (1.2 * k).toFixed(2) + "px";
       p1 = txtFit(c, line1, maxW, 31 * k, "700", TXT_BOLD, 14 * k); w1 = c.measureText(line1).width;
     }
     const bw = Math.min(maxW, Math.max(w1, w2)), cx = textLeft(W, sf.side, bw, (W - bw) / 2) + bw / 2;
+    const baseY = textBase(W, H, (sub ? (has1 ? p2 * 1.55 : p2 * 0.8) : 0) + (has1 ? p1 * 0.8 : 0));
+    let y = baseY;
     if (sub) {
       if ("letterSpacing" in c) c.letterSpacing = "0px";
       c.font = "500 " + p2.toFixed(1) + "px " + TXT_BODY;
@@ -1257,6 +1270,7 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
       let pM = 0, mw = 0;
       if (meta) { sp(4.2 * k); pM = txtFit(c, meta, maxW - 26 * k, 13.5 * k, "700", B, 8 * k); mw = c.measureText(meta).width; }
       const bw = 26 * k + Math.max(tw, mw);
+      const baseY = textBase(W, H, (meta ? 27 : 4) * k + pT * 0.86);
       const x = textLeft(W, sf.side, bw, W * sf.side) + 4 * k, yT = baseY - (meta ? 27 : 4) * k;
       c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 14 * k; c.shadowOffsetY = 1.5 * k;
       c.fillStyle = ACC; c.fillRect(x, yT - pT * 0.86, 4 * k, baseY - (yT - pT * 0.86));
@@ -1269,7 +1283,8 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
       sp(0.8 * k); const pT = title ? txtFit(c, title, maxW - 2 * padX - barsW, 25 * k, "700", B, 12 * k) : 25 * k;
       const tw = title ? c.measureText(title).width : 0;
       sp(3.6 * k); setB(12.5 * k); const mw = meta ? c.measureText(meta).width : 0;
-      const pw = Math.min(maxW, Math.max(tw, mw) + 2 * padX + barsW), ph = (meta ? 84 : 66) * k, x = textLeft(W, sf.side, pw, (W - pw) / 2), y = baseY - ph;
+      const pw = Math.min(maxW, Math.max(tw, mw) + 2 * padX + barsW), ph = (meta ? 84 : 66) * k, x = textLeft(W, sf.side, pw, (W - pw) / 2);
+      const baseY = textBase(W, H, ph), y = baseY - ph;
       txtRound(c, x, y, pw, ph, ph / 2); c.fillStyle = "rgba(14,14,14,0.60)"; c.fill();
       c.lineWidth = Math.max(1, k); c.strokeStyle = "rgba(255,255,255,0.10)"; c.stroke();
       const tt = tSec || 0, bx = x + padX, by = y + ph / 2 + 15 * k, f = [1.0, 1.5, 2.0, 1.25], p0 = [0.0, 1.3, 2.1, 0.7];
@@ -1286,6 +1301,7 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
       const tw = title ? c.measureText(title).width : 0;
       sp(4.0 * k); setB(12 * k); const mw = meta ? c.measureText(meta).width : 0;
       const pw = Math.max(tw, mw) + 64 * k, ph = (meta ? 92 : 62) * k;
+      const baseY = Math.min(textBase(W, H, ph + 4 * k + pw * 0.0175), H - 22 * k);   // the tilt lifts one corner a little; at the very bottom, room is kept for the sticker's shadow
       c.save(); c.translate(textLeft(W, sf.side, pw, (W - pw) / 2) + pw / 2, baseY - ph / 2 - 4 * k); c.rotate(-0.035);
       c.shadowColor = "rgba(0,0,0,0.45)"; c.shadowBlur = 18 * k; c.shadowOffsetY = 6 * k;
       txtRound(c, -pw / 2, -ph / 2, pw, ph, 10 * k); c.fillStyle = "#f3efe6"; c.fill(); c.shadowColor = "transparent";
@@ -5055,7 +5071,7 @@ function lookSet(o){
   if(o.txtSize) clickIf('#txtSize [data-tz="' + o.txtSize + '"]');
   TXT.intro = o.introText !== false; st.introSleeve = o.introSleeve !== false; st.introFx = o.introFx !== false;   // looks saved before the switches existed have them on
   introSync();
-  TXT.pos = (typeof o.txtPos === "number" && o.txtPos >= 0.02 && o.txtPos <= 0.5) ? o.txtPos : null;   // looks saved before the slider existed use the format's own height
+  TXT.pos = (typeof o.txtPos === "number" && o.txtPos >= 0 && o.txtPos <= 1) ? o.txtPos : null;   // looks saved before the slider existed use the format's own height
   TXT.posX = (typeof o.txtPosX === "number" && o.txtPosX >= 0 && o.txtPosX <= 1) ? o.txtPosX : null;
   if(window.txtPosSync) window.txtPosSync();
   if(!animId) draw();
@@ -5346,8 +5362,10 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   on("#txtSize", "click", e => { const b = e.target.closest("button"); if (b) later(() => SIZE[b.dataset.tz]); });
   function txtPosHint(){
     const pct = parseInt(document.getElementById("txtPos").value, 10), auto = document.getElementById("txtPosRst").style.display === "none";
-    return "Up / down " + (auto ? "auto" : pct + "%") + " \u2192 the text sits " + pct + "% above the bottom edge and the artwork stays centred."
-         + ((S.ratio === "9:16" && pct < 22) ? " On Story, guides reserve the lowest 13 to 22% for Instagram's interface." : "");
+    const note = S.ratio !== "9:16" ? "" : TXT_LAST.bottom < 0.22 ? " On Story, guides reserve the lowest 13 to 22% for Instagram's interface."
+               : TXT_LAST.top < 0.13 ? " On Story, guides reserve about the top 13% for Instagram's header." : "";
+    if (auto) return "Up / down auto \u2192 the text sits at the format's own height, near the bottom. The artwork stays centred." + note;
+    return "Up / down " + pct + "% \u2192 " + (pct === 0 ? "the text sits at the bottom of the frame." : pct === 100 ? "the text sits at the top of the frame." : "0% is the bottom of the frame, 100% the top.") + note;
   }
   function txtPosXHint(){
     const pct = parseInt(document.getElementById("txtPosX").value, 10), auto = document.getElementById("txtPosXRst").style.display === "none";
@@ -5439,9 +5457,15 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   });
   // Text position: the slider sets the height above the bottom edge; "auto" returns to the format's own
   const posEl = document.getElementById("txtPos"), posVal = document.getElementById("txtPosVal"), posRst = document.getElementById("txtPosRst");
+  const probe = document.createElement("canvas");
   const posSync = () => {
-    const pct = Math.round((TXT.pos === null ? textDefaultBottom(S.canvasW, S.canvasH) : TXT.pos) * 100);
-    posEl.value = pct; posVal.textContent = (TXT.pos === null ? "Auto " : "") + pct + "%"; posRst.style.display = TXT.pos === null ? "none" : "";
+    if (textOn()) {                                         // measure the text as it is now, without waiting for the next frame
+      probe.width = S.canvasW; probe.height = S.canvasH;
+      try { drawTextOverlay(probe.getContext("2d"), S.canvasW, S.canvasH, null, 0); } catch (e) {}
+    }
+    const autoP = Math.max(0, Math.min(1, (textDefaultBottom(S.canvasW, S.canvasH) - TXT_EDGE.bottom) / Math.max(0.2, TXT_LAST.room)));   // where auto falls on the slider
+    const pct = Math.round((TXT.pos === null ? autoP : TXT.pos) * 100);
+    posEl.value = pct; posVal.textContent = TXT.pos === null ? "Auto" : pct + "%"; posRst.style.display = TXT.pos === null ? "none" : "";
     const px = TXT.posX === null ? (TXT.style === "a" ? 0 : 50) : Math.round(TXT.posX * 100);      // auto: Style A at the left, the others centred
     posXEl.value = px; posXVal.textContent = TXT.posX === null ? "Auto" : px + "%"; posXRst.style.display = TXT.posX === null ? "none" : "";
   };
