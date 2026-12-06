@@ -805,10 +805,14 @@
         <input class="txt-in" id="txtTitle" type="text" maxlength="70" placeholder="Title: Artist &middot; Track" autocomplete="off">
         <input class="txt-in" id="txtSub" type="text" maxlength="70" placeholder="Second line: label, catalogue, date" autocomplete="off">
         <input class="txt-in" id="txtTag" type="text" maxlength="16" placeholder="Tag: A2, OUT NOW, PREMIERE" autocomplete="off">
-        <div class="fx-lbl" style="margin-top:10px" title="How high the text sits above the bottom edge of the frame. The artwork stays centred. Auto uses the height of the selected format.">Text position
+        <div class="fx-lbl" style="margin-top:10px" title="How high the text sits above the bottom edge of the frame. The artwork stays centred. Auto uses the height of the selected format.">Position: up / down
           <span><b id="txtPosVal" style="text-transform:none">Auto</b> <button class="fx-rst" id="txtPosRst" style="display:none; margin-left:8px" title="Back to the height of the selected format">&#8634; auto</button></span>
         </div>
         <div class="fx-row"><input type="range" id="txtPos" min="2" max="50" step="1" value="5"></div>
+        <div class="fx-lbl" style="margin-top:8px; padding-top:0; border-top:none" title="Where the text sits between the left and the right margin. Auto keeps Style A at the left and Clean, B and C in the centre.">Position: left / right
+          <span><b id="txtPosXVal" style="text-transform:none">Auto</b> <button class="fx-rst" id="txtPosXRst" style="display:none; margin-left:8px" title="Back to the style's own side">&#8634; auto</button></span>
+        </div>
+        <div class="fx-row"><input type="range" id="txtPosX" min="0" max="100" step="1" value="50"></div>
         <div class="fx-lbl" style="margin-top:10px" title="On Full render the text fades in over two seconds. Off: the text is in place from the first frame.">Text entrance
           <span id="txtIntroSw" title="Text entrance on or off"><button data-ti="0">Off</button><button data-ti="1" class="on">On</button></span>
         </div>
@@ -923,7 +927,7 @@
 </main>
 
 <footer>
-  <div class="footer-note">Storytellers Motion · v7.0-b59 · 2026-12-06</div>
+  <div class="footer-note">Storytellers Motion · v7.0-b60 · 2026-12-06</div>
 </footer>
 
 <div class="toast" id="toast"></div>
@@ -1144,7 +1148,7 @@ function buildSprites() {
 // ── TEXT OVERLAY ──────────────────────────────────────────────────────────
 // Drawn on the 2D canvas over every frame, in the preview and in each export
 // path, at the output resolution, so it is as sharp in the file as on screen.
-const TXT = { style: "off", title: "", sub: "", tag: "", size: 1, intro: true, pos: null };   // intro: the text fades in on a full render; pos: height of the text above the bottom edge (fraction of the frame), null = the format's own
+const TXT = { style: "off", title: "", sub: "", tag: "", size: 1, intro: true, pos: null, posX: null };   // intro: the text fades in on a full render; pos: height of the text above the bottom edge (fraction of the frame), null = the format's own; posX: place between the left margin (0) and the right one (1), null = the style's own side
 function textOn(){                                       // text works with every artwork mode
   return TXT.style !== "off" && !!(TXT.title.trim() || TXT.sub.trim() || TXT.tag.trim());
 }
@@ -1167,6 +1171,12 @@ function textDefaultBottom(W, H){
 function textSafe(W, H){
   const r = W / H;
   return { side: r < 0.6 ? 0.075 : r > 1.3 ? 0.05 : 0.06, bottom: TXT.pos === null ? textDefaultBottom(W, H) : TXT.pos };
+}
+// Left edge of a text block of width bw. Auto keeps the style's own side (Style A at the left, the
+// others centred); a chosen place runs from the left margin (0) to the right margin (1), never outside.
+function textLeft(W, side, bw, autoLeft){
+  const left = W * side, room = Math.max(0, W * (1 - 2 * side) - bw);
+  return TXT.posX === null ? autoLeft : left + TXT.posX * room;
 }
 const TXT_BOLD = '"FuturaStd", "Futura", "Century Gothic", "Segoe UI", Arial, sans-serif';
 const TXT_BODY = '"Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -1210,17 +1220,24 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
     const ink2 = light ? "rgba(245,245,245,0.72)" : "rgba(18,18,18,0.70)";
     c.textAlign = "center";
     if (light) { c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 14 * k; c.shadowOffsetY = 1.5 * k; }
-    const line1 = (tag ? tag + "  " : "") + title;
-    let y = baseY;
+    const line1 = (tag ? tag + "  " : "") + title, has1 = !!line1.trim();
+    let y = baseY, p2 = 0, w2 = 0, p1 = 0, w1 = 0;
+    if (sub) { p2 = txtFit(c, sub, maxW, 21 * k, "500", TXT_BODY, 11 * k); w2 = c.measureText(sub).width; }
+    if (has1) {
+      if ("letterSpacing" in c) c.letterSpacing = (1.2 * k).toFixed(2) + "px";
+      p1 = txtFit(c, line1, maxW, 31 * k, "700", TXT_BOLD, 14 * k); w1 = c.measureText(line1).width;
+    }
+    const bw = Math.min(maxW, Math.max(w1, w2)), cx = textLeft(W, sf.side, bw, (W - bw) / 2) + bw / 2;
     if (sub) {
-      const p2 = txtFit(c, sub, maxW, 21 * k, "500", TXT_BODY, 11 * k);
-      c.fillStyle = ink2; c.fillText(sub, W / 2, y);
+      if ("letterSpacing" in c) c.letterSpacing = "0px";
+      c.font = "500 " + p2.toFixed(1) + "px " + TXT_BODY;
+      c.fillStyle = ink2; c.fillText(sub, cx, y);
       y -= p2 * 1.55;
     }
-    if (line1.trim()) {
+    if (has1) {
       if ("letterSpacing" in c) c.letterSpacing = (1.2 * k).toFixed(2) + "px";
-      txtFit(c, line1, maxW, 31 * k, "700", TXT_BOLD, 14 * k);
-      c.fillStyle = ink; c.fillText(line1, W / 2, y);
+      c.font = "700 " + p1.toFixed(1) + "px " + TXT_BOLD;
+      c.fillStyle = ink; c.fillText(line1, cx, y);
     }
   } else {
     // ── the Style models: A type only, B now playing, C hype sticker ──
@@ -1233,25 +1250,26 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
     c.textAlign = "left";
     if (TXT.style === "a") {
       // A. Type only: an accent rule, the title, then tag and label in tracked capitals
-      // dark fade behind the type. Text near the bottom: it deepens down to the edge of the frame, as before.
-      // Text placed higher: it peaks a little under the text and fades out again, so it never darkens the rest.
-      const gTop = baseY - 0.22 * H, gPeak = Math.min(H, baseY + 0.14 * H), gEnd = Math.min(H, gPeak + 0.20 * H);
-      const g = c.createLinearGradient(0, gTop, 0, gEnd);
-      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop((gPeak - gTop) / (gEnd - gTop), "rgba(0,0,0,0.60)");
-      if (gEnd > gPeak) g.addColorStop(1, "rgba(0,0,0," + (0.60 * (1 - (gEnd - gPeak) / (0.20 * H))).toFixed(3) + ")");
-      c.fillStyle = g; c.fillRect(0, gTop, W, gEnd - gTop);
-      const x = W * sf.side + 4 * k, yT = baseY - (meta ? 27 : 4) * k;
+      // Nothing is painted on the frame but the type itself: a soft shadow right under the letters keeps
+      // them readable (there used to be a dark band across the whole frame here).
       sp(1.0 * k); const pT = title ? txtFit(c, title, maxW - 26 * k, 30 * k, "700", B, 13 * k) : 30 * k;
+      const tw = title ? c.measureText(title).width : 0;
+      let pM = 0, mw = 0;
+      if (meta) { sp(4.2 * k); pM = txtFit(c, meta, maxW - 26 * k, 13.5 * k, "700", B, 8 * k); mw = c.measureText(meta).width; }
+      const bw = 26 * k + Math.max(tw, mw);
+      const x = textLeft(W, sf.side, bw, W * sf.side) + 4 * k, yT = baseY - (meta ? 27 : 4) * k;
+      c.shadowColor = "rgba(0,0,0,0.55)"; c.shadowBlur = 14 * k; c.shadowOffsetY = 1.5 * k;
       c.fillStyle = ACC; c.fillRect(x, yT - pT * 0.86, 4 * k, baseY - (yT - pT * 0.86));
-      if (title) { c.fillStyle = INK; c.fillText(title, x + 18 * k, yT); }
-      if (meta) { sp(4.2 * k); txtFit(c, meta, maxW - 26 * k, 13.5 * k, "700", B, 8 * k); c.fillStyle = INK2; c.fillText(meta, x + 18 * k, baseY - 2 * k); }
+      if (title) { sp(1.0 * k); setB(pT); c.fillStyle = INK; c.fillText(title, x + 18 * k, yT); }
+      if (meta) { sp(4.2 * k); setB(pM); c.fillStyle = INK2; c.fillText(meta, x + 18 * k, baseY - 2 * k); }
+      c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0;
     } else if (TXT.style === "b") {
       // B. Now playing: a pill with four level bars that move
       const barsW = 58 * k, padX = 30 * k;
       sp(0.8 * k); const pT = title ? txtFit(c, title, maxW - 2 * padX - barsW, 25 * k, "700", B, 12 * k) : 25 * k;
       const tw = title ? c.measureText(title).width : 0;
       sp(3.6 * k); setB(12.5 * k); const mw = meta ? c.measureText(meta).width : 0;
-      const pw = Math.min(maxW, Math.max(tw, mw) + 2 * padX + barsW), ph = (meta ? 84 : 66) * k, x = (W - pw) / 2, y = baseY - ph;
+      const pw = Math.min(maxW, Math.max(tw, mw) + 2 * padX + barsW), ph = (meta ? 84 : 66) * k, x = textLeft(W, sf.side, pw, (W - pw) / 2), y = baseY - ph;
       txtRound(c, x, y, pw, ph, ph / 2); c.fillStyle = "rgba(14,14,14,0.60)"; c.fill();
       c.lineWidth = Math.max(1, k); c.strokeStyle = "rgba(255,255,255,0.10)"; c.stroke();
       const tt = tSec || 0, bx = x + padX, by = y + ph / 2 + 15 * k, f = [1.0, 1.5, 2.0, 1.25], p0 = [0.0, 1.3, 2.1, 0.7];
@@ -1268,7 +1286,7 @@ function drawTextOverlay(c, W, H, progress, tSec, intro){
       const tw = title ? c.measureText(title).width : 0;
       sp(4.0 * k); setB(12 * k); const mw = meta ? c.measureText(meta).width : 0;
       const pw = Math.max(tw, mw) + 64 * k, ph = (meta ? 92 : 62) * k;
-      c.save(); c.translate(W / 2, baseY - ph / 2 - 4 * k); c.rotate(-0.035);
+      c.save(); c.translate(textLeft(W, sf.side, pw, (W - pw) / 2) + pw / 2, baseY - ph / 2 - 4 * k); c.rotate(-0.035);
       c.shadowColor = "rgba(0,0,0,0.45)"; c.shadowBlur = 18 * k; c.shadowOffsetY = 6 * k;
       txtRound(c, -pw / 2, -ph / 2, pw, ph, 10 * k); c.fillStyle = "#f3efe6"; c.fill(); c.shadowColor = "transparent";
       c.textAlign = "center";
@@ -5017,7 +5035,7 @@ function lookGet(){
   const o = { mode: st.mode, dir: st.dir, art: st.art, sleeve: !!st.sleeve };
   for(const k in SLIDERS) o[k] = st[k];
   o.rpm = S.rpm; o.rotDir = S.rotDir; o.size = Math.round(S.vinylPct*100); o.bg = S.bgColor;
-  o.txtStyle = TXT.style; o.txtSize = TXT.size; o.txtPos = TXT.pos;
+  o.txtStyle = TXT.style; o.txtSize = TXT.size; o.txtPos = TXT.pos; o.txtPosX = TXT.posX;
   o.introText = TXT.intro; o.introSleeve = st.introSleeve; o.introFx = st.introFx;
   return o;
 }
@@ -5038,6 +5056,7 @@ function lookSet(o){
   TXT.intro = o.introText !== false; st.introSleeve = o.introSleeve !== false; st.introFx = o.introFx !== false;   // looks saved before the switches existed have them on
   introSync();
   TXT.pos = (typeof o.txtPos === "number" && o.txtPos >= 0.02 && o.txtPos <= 0.5) ? o.txtPos : null;   // looks saved before the slider existed use the format's own height
+  TXT.posX = (typeof o.txtPosX === "number" && o.txtPosX >= 0 && o.txtPosX <= 1) ? o.txtPosX : null;
   if(window.txtPosSync) window.txtPosSync();
   if(!animId) draw();
 }
@@ -5267,7 +5286,7 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   const TEXT = {
     off:   "Text off \u2192 nothing is written on the video.",
     clean: "Clean \u2192 two centred lines. Dark ink on a light plain Background, light ink everywhere else. Best with Vinyl and the effect Off.",
-    a:     "Style A \u2192 type only, with a line in the artwork's color and its own dark fade: the safest choice over busy effects.",
+    a:     "Style A \u2192 type only, with a line in the artwork's color and a soft shadow under the letters. Over a bright or busy effect, B or C read better.",
     b:     "Style B \u2192 a pill with moving level bars, it reads as now playing. Tag and label sit on the second row.",
     c:     "Style C \u2192 a light sticker, slightly tilted, like the one on a new record. Strongest on dark pictures."
   };
@@ -5327,9 +5346,16 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   on("#txtSize", "click", e => { const b = e.target.closest("button"); if (b) later(() => SIZE[b.dataset.tz]); });
   function txtPosHint(){
     const pct = parseInt(document.getElementById("txtPos").value, 10), auto = document.getElementById("txtPosRst").style.display === "none";
-    return "Text position " + (auto ? "auto" : pct + "%") + " \u2192 the text sits " + pct + "% above the bottom edge and the artwork stays centred."
+    return "Up / down " + (auto ? "auto" : pct + "%") + " \u2192 the text sits " + pct + "% above the bottom edge and the artwork stays centred."
          + ((S.ratio === "9:16" && pct < 22) ? " On Story, guides reserve the lowest 13 to 22% for Instagram's interface." : "");
   }
+  function txtPosXHint(){
+    const pct = parseInt(document.getElementById("txtPosX").value, 10), auto = document.getElementById("txtPosXRst").style.display === "none";
+    if (auto) return "Left / right auto \u2192 Style A sits at the left margin; Clean, B and C sit in the centre.";
+    return "Left / right " + pct + "% \u2192 " + (pct === 0 ? "the text sits at the left margin." : pct === 100 ? "the text sits at the right margin." : pct === 50 ? "the text sits in the centre." : "0% is the left margin, 50% the centre, 100% the right margin.");
+  }
+  on("#txtPosX", "input", () => later(txtPosXHint));
+  on("#txtPosXRst", "click", () => later(txtPosXHint));
   on("#txtPos", "input", () => later(txtPosHint));
   on("#txtPosRst", "click", () => later(txtPosHint));
   on("#durationControl", "click", e => { const b = e.target.closest("button"); if (b && !b.disabled) later(() => {
@@ -5373,7 +5399,7 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   on("#fxIntroSw", "click", e => { if (e.target.closest("button")) later(fxIntroHint); });
   on("#txtIntroSw", "click", e => { if (e.target.closest("button")) later(txtIntroHint); });
   on("#sleeveIntroSw", "click", e => { if (e.target.closest("button")) later(sleeveIntroHint); });
-  window.SM_HINTS = { txtPosHint, fxHint, fxParts, bestClause: m => FXI[String(m)] ? bestClause(String(m), FXI[String(m)]) : "", dialHint, artHint, formatHint, renderHint, txtIntroHint, sleeveIntroHint, fxIntroHint, playOpenHint, modes: Object.keys(FXI) };   // for checks from the console
+  window.SM_HINTS = { txtPosHint, txtPosXHint, fxHint, fxParts, bestClause: m => FXI[String(m)] ? bestClause(String(m), FXI[String(m)]) : "", dialHint, artHint, formatHint, renderHint, txtIntroHint, sleeveIntroHint, fxIntroHint, playOpenHint, modes: Object.keys(FXI) };   // for checks from the console
 })();
 
 // Scroll wheel over the video forwards to the menu, so the preview never moves
@@ -5416,7 +5442,13 @@ return { canvas: glc, active, render: previewRender, ensureAudio, playOpening,
   const posSync = () => {
     const pct = Math.round((TXT.pos === null ? textDefaultBottom(S.canvasW, S.canvasH) : TXT.pos) * 100);
     posEl.value = pct; posVal.textContent = (TXT.pos === null ? "Auto " : "") + pct + "%"; posRst.style.display = TXT.pos === null ? "none" : "";
+    const px = TXT.posX === null ? (TXT.style === "a" ? 0 : 50) : Math.round(TXT.posX * 100);      // auto: Style A at the left, the others centred
+    posXEl.value = px; posXVal.textContent = TXT.posX === null ? "Auto" : px + "%"; posXRst.style.display = TXT.posX === null ? "none" : "";
   };
+  const posXEl = document.getElementById("txtPosX"), posXVal = document.getElementById("txtPosXVal"), posXRst = document.getElementById("txtPosXRst");
+  posXEl.addEventListener("input", () => { TXT.posX = parseInt(posXEl.value, 10) / 100; posSync(); redraw(); });
+  posXRst.addEventListener("click", () => { TXT.posX = null; posSync(); redraw(); });
+  seg.addEventListener("click", () => setTimeout(posSync, 0));                                     // auto follows the style
   window.txtPosSync = posSync;
   posEl.addEventListener("input", () => { TXT.pos = parseInt(posEl.value, 10) / 100; posSync(); redraw(); });
   posRst.addEventListener("click", () => { TXT.pos = null; posSync(); redraw(); });
