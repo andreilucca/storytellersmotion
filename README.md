@@ -4,7 +4,7 @@
 
 Repository: https://github.com/andreilucca/storytellersmotion
 
-**Current version: v7.0-b58 (2026-11-27)**
+**Current version: v7.0-b61 (2026-12-06)**
 
 Turn a cover and a song into a smooth, professional promo video: a spinning
 disc, a vinyl record, or a record sliding out of its sleeve, over an animated
@@ -46,6 +46,23 @@ no watermark, no account. Your files never leave your device.
   that slider does in the selected effect, or that the effect does not use
   it. Format, artwork mode, text style and render mode each bring their
   own hint.
+- **Text on the video** (Artwork tab): Off, Clean, or Style A, B, C, with
+  a title, a second line and a tag, at 1x, 1.5x or 2x. The artwork stays
+  centred on the frame with or without text. Two sliders place the text,
+  the same way for every style and artwork mode:
+  - **Position: up / down** moves the text between the bottom of the frame
+    (0%) and the top (100%); it never leaves the frame. Auto uses the
+    height of the selected format, near the bottom: 12% above the edge on
+    Story, 6% on Wide, 5% on Square and Portrait. On Story, published
+    guides reserve about the top 13% of the frame for the Instagram header
+    and the lowest 13 to 22% for its reply bar.
+  - **Position: left / right** moves the text between the left margin (0%)
+    and the right margin (100%). Auto keeps Style A at the left and Clean,
+    B and C in the centre.
+
+  Style A paints nothing on the frame but the type: a soft shadow under the
+  letters, no band. Over a bright effect or a light part of the cover, B
+  and C read better because they carry their own plate. Saved in presets.
 - **Entrance switches** (Artwork tab), each On or Off: "Sleeve opening"
   (record out, then text, then the effect grows from the record), "Effect
   opening" on Disc, Card and Vinyl Record (the effect starts after one
@@ -140,7 +157,7 @@ file, a person or an AI.
   Topographic, Warp, Pixel sort, Voronoi, Morphogen.
 - Added and accepted: Burst, Eclipse, Tendril, Orbits, Film burn, Thermal.
 
-**Fingerprints of v7.0-b58**
+**Fingerprints of v7.0-b58** (unchanged in v7.0-b61)
 
 A fingerprint is the first 12 characters of the SHA-256 of a piece of
 `index.html`, read as UTF-8 text. If one differs, that piece was changed.
@@ -287,7 +304,7 @@ and heavy content matters:
 
 - After an update, check the version tag in the footer; hard refresh with
   Ctrl+F5 if it shows an older version. Current:
-  `Storytellers Motion · v7.0-b58 · 2026-11-27`.
+  `Storytellers Motion · v7.0-b61 · 2026-12-06`.
 - The console line `[storytellersmotion export] strategy:` tells you which pipeline
   ran: `webcodecs avc1...` means the GPU encoder (the progress label also
   shows `GPU encode`), anything else means the real-time fallback.
@@ -335,6 +352,9 @@ in each build is listed here, newest first.
 
 | Build | Date | What changed |
 |---|---|---|
+| v7.0-b61 | 2026-12-06 | Position: up / down now travels from the bottom of the frame to the top (it stopped at the middle), for all four text styles. No effect was touched: all fingerprints unchanged. |
+| v7.0-b60 | 2026-12-06 | Style A: the dark band across the frame is gone, the letters carry a soft shadow instead. New Position: left / right slider for all four text styles. No effect was touched: all fingerprints unchanged. |
+| v7.0-b59 | 2026-12-06 | The artwork stays centred when text is on (it used to move up). New Text position slider with Auto. Story text starts at 12% above the bottom edge instead of 22%. No effect was touched: all fingerprints unchanged. |
 | v7.0-b58 | 2026-11-27 | The footer shows only name, version and date. Change notes moved to this changelog. README gained the "Stable effects: do not alter" rule with fingerprints, and the list of tested things to keep. |
 | v7.0-b57 | 2026-11-27 | Hint reduced to one quiet row in the plain interface font. An effect says only what it goes best with. |
 | v7.0-b56 | 2026-11-27 | Thermal marked FULL (it no longer loops with the disc). A larger hint card was tried and withdrawn in b57. |
